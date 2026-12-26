@@ -493,6 +493,7 @@ class JarvisGUI:
         self._cerebro()
         self._ondas()
         self._textos()
+        self._vista_previa()
         self._aplicar_colores()
         self._poner_en_barra()
         self.root.after(700, self._poner_en_barra)
@@ -692,6 +693,38 @@ class JarvisGUI:
         )
 
     # -- colores dinámicos --------------------------------------------------
+
+    def _vista_previa(self) -> None:
+        # Miniatura de la pantalla capturada para que Jarvis "vea" dónde clicar.
+        self.lbl_preview = tk.Label(
+            self.root, bg=FONDO, bd=1, relief="solid", text="vista", fg=APAGADO,
+            font=("Bahnschrift", -9),
+        )
+        self.lbl_preview.place(x=12, y=H - 132, width=200, height=120)
+        self._vista_photo = None
+        self._cerrando = False
+        self.root.after(800, self._actualizar_vista)
+
+    def _actualizar_vista(self) -> None:
+        if self._cerrando:
+            return
+        try:
+            from PIL import Image, ImageGrab, ImageTk
+            import jarvis_escucha
+
+            d = jarvis_escucha.display_activo()
+            if d is not None:
+                bbox = (int(d.x), int(d.y), int(d.x + d.width_pt), int(d.y + d.height_pt))
+                im = ImageGrab.grab(bbox=bbox)
+            else:
+                im = ImageGrab.grab()
+            im = im.resize((200, 120))
+            photo = ImageTk.PhotoImage(im)
+            self.lbl_preview.config(image=photo, text="")
+            self._vista_photo = photo
+        except Exception:
+            pass
+        self.root.after(3000, self._actualizar_vista)
 
     def _aplicar_colores(self) -> None:
         accent_hex = rgb2hex(self.accent)
@@ -904,6 +937,7 @@ class JarvisGUI:
         self.root.after(33, self._tick)
 
     def cerrar(self) -> None:
+        self._cerrando = True
         self.parar.set()
         with _freefall["lock"]:
             p = _freefall["proc"]
