@@ -223,7 +223,7 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         cola.put(("estado", "en_espera"))
                         continue
                     decir(f"Entendido: {instr}")
-                    if offline:
+                    if not ollama_disponible():
                         intent = instant_intent(instr)
                         if intent is None:
                             cola.put(("log", "modo offline: solo comandos rápidos"))

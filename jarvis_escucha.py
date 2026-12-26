@@ -122,22 +122,6 @@ def decir(texto: str) -> None:
 
             voz = win32com.client.Dispatch("SAPI.SpVoice")
             voz.Speak(texto)
-            return
-        except Exception:
-            pass
-        try:
-            import subprocess
-
-            ps = (
-                'Add-Type -AssemblyName System.Speech; '
-                '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
-                f'$s.Speak("{texto}")'
-            )
-            subprocess.run(
-                ["powershell", "-NoProfile", "-Command", ps],
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                timeout=30,
-            )
         except Exception:
             pass
 
@@ -320,6 +304,33 @@ def cargar_stt(cfg):
     if idioma and ls.is_local(cfg.stt) and not ls.MODELS[cfg.stt].languages:
         return _WhisperForzado(cfg.stt, idioma)
     return make_stt(cfg.stt, cfg)
+
+
+def display_activo():
+    """DisplayGeometry del monitor activo, o None si no se puede detectar."""
+    try:
+        import monitor_activo
+
+        mons = monitor_activo.monitors()
+        idx_str = detectar_display()
+        idx = int(idx_str) if (idx_str and idx_str.isdigit()) else 1
+        if not mons:
+            return None
+        if idx < 1 or idx > len(mons):
+            idx = 1
+        m = mons[idx - 1]
+        from freefall.types import DisplayGeometry
+
+        return DisplayGeometry(
+            x=float(m["x"]),
+            y=float(m["y"]),
+            width_pt=float(m["w"]),
+            height_pt=float(m["h"]),
+            display_id=idx,
+            scale=1.0,
+        )
+    except Exception:
+        return None
 
 
 def detectar_display() -> str | None:

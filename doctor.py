@@ -54,7 +54,8 @@ def comprobar() -> list[tuple[bool, str]]:
         try:
             import urllib.request
 
-            url = getattr(cfg, "base_urls", {}).get("ollama", "http://127.0.0.1:11434/v1") if hasattr(cfg, "base_urls") else "http://127.0.0.1:11434/v1"
+            base_urls = getattr(cfg, "base_urls", {}) or {}
+            url = base_urls.get("ollama", "http://127.0.0.1:11434/v1")
             base = url.replace("/v1", "")
             urllib.request.urlopen(base, timeout=2)
             resultados.append((True, "Ollama responde"))
