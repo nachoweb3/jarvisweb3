@@ -15,6 +15,10 @@
   con reconocimiento de voz y modelo de IA 100% locales.
 </p>
 
+<p align="center">
+  <img src="assets/jarvis-interface.jpg" alt="Interfaz futurista de Jarvis" width="900">
+</p>
+
 ---
 
 ## Índice
@@ -46,24 +50,13 @@ voz (Whisper) y el modelo de lenguaje son locales. Nada se envía a la nube.
 
 ## Demo visual
 
-> _Capturas de la interfaz futurista. (Añade tus screenshots en `assets/` y
-> enlázalas aquí.)_
+<p align="center">
+  <img src="assets/jarvis-interface.jpg" alt="Interfaz futurista de Jarvis" width="900">
+</p>
 
-```
-┌──────────────────────────────────────────────┐
-│  J.A.R.V.I.S.   ASISTENTE LOCAL · OLLAMA     │
-│                                              │
-│            ╭──────╮  ╭──────╮                │
-│            │  ◉   │  │  ◉   │   ← ojos       │
-│            ╰──────╯  ╰──────╯                │
-│         ╭──────────────────────╮             │
-│         │   cerebro animado    │             │
-│         │  red neuronal viva   │             │
-│         ╰──────────────────────╯             │
-│   ▁▂▃▅▇█▇▅▃▂▁  ecualizador de voz            │
-│   EN ESPERA · Di «Actívate Jarvis»           │
-└──────────────────────────────────────────────┘
-```
+La ventana muestra un «cerebro» animado con red neuronal, ojos que siguen el
+ cursor, un ecualizador de voz en tiempo real y el estado actual (en espera,
+ escuchando, procesando, trabajando).
 
 ## Características
 
