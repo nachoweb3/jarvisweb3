@@ -32,6 +32,7 @@ from jarvis_escucha import (  # noqa: E402
     aviso_fin,
     aviso_inicio,
     decir,
+    display_activo,
     ollama_disponible,
     cargar_stt,
     comando_freefall,
@@ -77,6 +78,23 @@ def mezcla_rgb(a: tuple, b: tuple, t: float) -> tuple[float, float, float]:
 # --------------------------------------------------------------------------
 # Voz: hilo que escucha, reconoce y lanza Freefall
 # --------------------------------------------------------------------------
+
+
+def instant_intent(texto: str):
+    """Intent instantáneo de Freefall para `texto`, o None si no es instantáneo."""
+    try:
+        from freefall.instant import match as _match
+
+        return _match(texto)
+    except Exception:
+        return None
+
+
+def abrir_offline(nombre: str, display=None):
+    """Abre `nombre` en modo offline usando apps_win. Devuelve el Opened."""
+    from freefall.act import apps_win
+
+    return apps_win.launch(nombre, display=display)
 
 
 def ejecutar_gui(instruccion: str, cola: queue.Queue, parar: threading.Event) -> int:
@@ -206,21 +224,28 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         continue
                     decir(f"Entendido: {instr}")
                     if offline:
-                        import re
-
-                        m = re.match(r"^(?:abre|abrir|lanza|lanzar|inicia|iniciar|arranca|arrancar|ejecuta|ejecutar)\s+(.+)$", instr, re.I)
-                        if m:
-                            nombre = m.group(1).strip()
+                        intent = instant_intent(instr)
+                        if intent is None:
+                            cola.put(("log", "modo offline: solo comandos rápidos"))
+                            aviso_fin()
+                            if not parar.is_set():
+                                cola.put(("estado", "en_espera"))
+                            continue
+                        if intent.kind == "open":
                             try:
-                                from freefall.act import apps_win
-
-                                opened = apps_win.launch(nombre, display=None)
+                                display = display_activo()
+                                opened = abrir_offline(intent.text, display=display)
                                 cola.put(("log", f"abierto {opened.name} (offline)"))
                             except Exception as exc:
                                 cola.put(("log", f"no se pudo abrir: {exc}"))
-                        else:
-                            cola.put(("log", "modo offline: solo apertura rápida"))
+                            aviso_fin()
+                            if not parar.is_set():
+                                cola.put(("estado", "en_espera"))
+                            continue
+                        # Otros comandos instantáneos: Freefall los ejecuta sin modelo.
+                        ejecutar_gui(instr, cola, parar)
                         aviso_fin()
+                        decir("Terminado")
                         if not parar.is_set():
                             cola.put(("estado", "en_espera"))
                         continue
