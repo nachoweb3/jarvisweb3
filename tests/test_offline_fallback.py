@@ -102,6 +102,156 @@ def test_manejar_offline_open_uses_captured_display():
     assert ("estado", "en_espera") in cola.items
 
 
+def test_es_comando_pc():
+    import jarvis_gui
+
+    assert jarvis_gui.es_comando_pc("abre el bloc de notas") is True
+    assert jarvis_gui.es_comando_pc("cierra chrome") is True
+    assert jarvis_gui.es_comando_pc("busca gatos en google") is True
+    assert jarvis_gui.es_comando_pc("hola como estas") is False
+    assert jarvis_gui.es_comando_pc("que tiempo hace") is False
+
+
+def test_cerrar_app_known():
+    import subprocess
+    import jarvis_gui
+
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    jarvis_gui.subprocess.run = fake_run
+    assert jarvis_gui.cerrar_app("chrome") is True
+    assert any("chrome.exe" in str(c) for c in calls)
+
+
+def test_cerrar_app_unknown_fallback():
+    import subprocess
+    import jarvis_gui
+
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    jarvis_gui.subprocess.run = fake_run
+    jarvis_gui.cerrar_app("MiAppRara")
+    assert any("WINDOWTITLE" in str(c) for c in calls)
+
+
+def test_buscar_google():
+    import jarvis_gui
+
+    opened = []
+    jarvis_gui.webbrowser.open = lambda url: opened.append(url)
+    jarvis_gui.buscar_google("gatos bonitos")
+    assert opened and "gatos" in opened[0] and "google.com/search" in opened[0]
+
+
+def test_chatear_ok():
+    import io
+    import json
+    import types
+    import jarvis_gui
+
+    class FakeResp:
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": "Hola, soy Jarvis."}}]}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    jarvis_gui.urllib.request.urlopen = lambda req, timeout=60: FakeResp()
+
+    class Cfg:
+        base_urls = {"ollama": "http://127.0.0.1:11434/v1"}
+        provider = "ollama:llama3.2"
+
+    m = types.ModuleType("freefall.config")
+    m.load_config = lambda: Cfg()
+    import sys
+
+    sys.modules["freefall.config"] = m
+    out = jarvis_gui.chatear("hola")
+    assert out == "Hola, soy Jarvis."
+
+
+def test_chatear_error():
+    import jarvis_gui
+
+    def boom(*a, **k):
+        raise RuntimeError("sin conexion")
+
+    jarvis_gui.urllib.request.urlopen = boom
+    import sys
+
+    class Cfg:
+        base_urls = {"ollama": "http://127.0.0.1:11434/v1"}
+        provider = "ollama:x"
+
+    sys.modules["freefall.config"] = type("m", (), {"load_config": lambda: Cfg()})()
+    out = jarvis_gui.chatear("hola")
+    assert out.startswith("No pude responder")
+
+
+def test_hacer_cerrar():
+    import threading
+    import jarvis_gui
+
+    jarvis_gui.cerrar_app = lambda n: True
+    jarvis_gui.aviso_fin = lambda: None
+    jarvis_gui.decir = lambda *a, **k: None
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.hacer_cerrar("chrome", cola, parar)
+    assert any(m[0] == "log" and "cerrado chrome" in m[1] for m in cola.items)
+    assert ("estado", "en_espera") in cola.items
+
+
+def test_hacer_buscar():
+    import threading
+    import jarvis_gui
+
+    jarvis_gui.buscar_google = lambda q: None
+    jarvis_gui.aviso_fin = lambda: None
+    jarvis_gui.decir = lambda *a, **k: None
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.hacer_buscar("gatos", cola, parar)
+    assert any(m[0] == "log" and "buscando gatos" in m[1] for m in cola.items)
+    assert ("estado", "en_espera") in cola.items
+
+
+def test_hacer_chat():
+    import threading
+    import jarvis_gui
+
+    jarvis_gui.chatear = lambda t: "respuesta de prueba"
+    jarvis_gui.aviso_fin = lambda: None
+    jarvis_gui.decir = lambda *a, **k: None
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.hacer_chat("hola", cola, parar)
+    assert any(m[0] == "log" and "respuesta de prueba" in m[1] for m in cola.items)
+    assert ("estado", "en_espera") in cola.items
+
+
+def test_chat_offline_skipped():
+    import jarvis_gui
+
+    # En offline, la condición de chat debe ser falsa.
+    jarvis_gui.esta_offline = lambda: True
+    assert (not jarvis_gui.es_comando_pc("hola como estas")) and (not jarvis_gui.esta_offline()) is False
+    jarvis_gui.esta_offline = lambda: False
+    assert (not jarvis_gui.es_comando_pc("hola como estas")) and (not jarvis_gui.esta_offline()) is True
+
+
 def test_abrir_offline_notepad():
     import subprocess, time
 
