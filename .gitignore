@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.scratch/
+.tools/
+
+# Freefall runtime
+freefall/.venv/
+freefall/runs/
+freefall/*.sqlite
+freefall/.env
+freefall/.env.*
+!freefall/.env.example
+freefall/*.log
+freefall/.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.ico.bak
+.idea/
+.vscode/
+
+# Freebuff Desktop local metadata
+.freebuff/
+
+# Logs and temp
+*.log
+/tmp/
