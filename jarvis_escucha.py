@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -110,6 +111,54 @@ def aviso_inicio() -> None:
 
 def aviso_fin() -> None:
     _pitido((784,))
+
+
+def decir(texto: str) -> None:
+    """Confirmación hablada con Windows SAPI (no bloquea)."""
+
+    def _run() -> None:
+        try:
+            import win32com.client
+
+            voz = win32com.client.Dispatch("SAPI.SpVoice")
+            voz.Speak(texto)
+            return
+        except Exception:
+            pass
+        try:
+            import subprocess
+
+            ps = (
+                'Add-Type -AssemblyName System.Speech; '
+                '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
+                f'$s.Speak("{texto}")'
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                timeout=30,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, daemon=True, name="jarvis-tts").start()
+
+
+def ollama_disponible() -> bool:
+    """True si Ollama responde en la URL configurada."""
+    try:
+        import urllib.request
+
+        from freefall.config import load_config
+
+        cfg = load_config()
+        base_urls = getattr(cfg, "base_urls", {}) or {}
+        url = base_urls.get("ollama", "http://127.0.0.1:11434/v1")
+        base = url.replace("/v1", "").rstrip("/")
+        urllib.request.urlopen(base, timeout=2)
+        return True
+    except Exception:
+        return False
 
 
 def transcribir(stt, pcm: bytes, rate: int) -> str:
@@ -404,8 +453,10 @@ def main() -> int:
             instr = texto.strip()
         else:
             return
+        decir(f"Entendido: {instr}")
         ejecutar(instr, args.solo_escuchar)
         aviso_fin()
+        decir("Terminado")
         print()
         sys.stdout.flush()
 

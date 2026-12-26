@@ -31,6 +31,8 @@ from jarvis_escucha import (  # noqa: E402
     abrir_microfono,
     aviso_fin,
     aviso_inicio,
+    decir,
+    ollama_disponible,
     cargar_stt,
     comando_freefall,
     es_jarvis,
@@ -146,6 +148,9 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
         stt = cargar_stt(cfg)
         if missing_key(stt):
             raise RuntimeError("el reconocimiento de voz configurado necesita una clave")
+        offline = not ollama_disponible()
+        if offline:
+            cola.put(("log", "modo offline: Ollama no responde"))
         cola.put(("estado", "cargando"))
         asyncio.run(stt.warm())
 
@@ -199,8 +204,29 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                     else:
                         cola.put(("estado", "en_espera"))
                         continue
+                    decir(f"Entendido: {instr}")
+                    if offline:
+                        import re
+
+                        m = re.match(r"^(?:abre|abrir|lanza|lanzar|inicia|iniciar|arranca|arrancar|ejecuta|ejecutar)\s+(.+)$", instr, re.I)
+                        if m:
+                            nombre = m.group(1).strip()
+                            try:
+                                from freefall.act import apps_win
+
+                                opened = apps_win.launch(nombre, display=None)
+                                cola.put(("log", f"abierto {opened.name} (offline)"))
+                            except Exception as exc:
+                                cola.put(("log", f"no se pudo abrir: {exc}"))
+                        else:
+                            cola.put(("log", "modo offline: solo apertura rápida"))
+                        aviso_fin()
+                        if not parar.is_set():
+                            cola.put(("estado", "en_espera"))
+                        continue
                     ejecutar_gui(instr, cola, parar)
                     aviso_fin()
+                    decir("Terminado")
                     if not parar.is_set():
                         cola.put(("estado", "en_espera"))
     except Exception as exc:
