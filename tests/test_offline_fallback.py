@@ -117,14 +117,23 @@ def test_cerrar_app_known():
     import jarvis_gui
 
     calls = []
+    state = {"killed": False}
 
     def fake_run(cmd, **kw):
         calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0)
+        s = " ".join(cmd).lower()
+        if "taskkill" in s:
+            state["killed"] = True
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if "tasklist" in s:
+            if state["killed"]:
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return subprocess.CompletedProcess(cmd, 0, "chrome.exe  1234 Console  1 K", "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
 
     jarvis_gui.subprocess.run = fake_run
     assert jarvis_gui.cerrar_app("chrome") is True
-    assert any("chrome.exe" in str(c) for c in calls)
+    assert any("taskkill" in " ".join(c).lower() for c in calls)
 
 
 def test_cerrar_app_unknown_fallback():
@@ -135,11 +144,16 @@ def test_cerrar_app_unknown_fallback():
 
     def fake_run(cmd, **kw):
         calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0)
+        s = " ".join(cmd).lower()
+        if "tasklist" in s:
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if "powershell" in s:
+            return subprocess.CompletedProcess(cmd, 0, "none", "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
 
     jarvis_gui.subprocess.run = fake_run
-    jarvis_gui.cerrar_app("MiAppRara")
-    assert any("WINDOWTITLE" in str(c) for c in calls)
+    assert jarvis_gui.cerrar_app("MiAppRara") is False
+    assert any("powershell" in " ".join(c).lower() for c in calls)
 
 
 def test_buscar_google():

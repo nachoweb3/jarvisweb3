@@ -165,13 +165,16 @@ def ejecutar_gui(instruccion: str, cola: queue.Queue, parar: threading.Event) ->
 
 _PROC_MAP = {
     "bloc de notas": "notepad.exe",
-    "notepad": "notepad.exe",
+    "block de notas": "notepad.exe",
+    "notas": "notepad.exe",
     "calculadora": "CalculatorApp.exe",
+    "calculator": "CalculatorApp.exe",
     "calc": "CalculatorApp.exe",
     "paint": "mspaint.exe",
     "pintura": "mspaint.exe",
     "explorador": "explorer.exe",
     "explorer": "explorer.exe",
+    "explorador de archivos": "explorer.exe",
     "chrome": "chrome.exe",
     "google chrome": "chrome.exe",
     "firefox": "firefox.exe",
@@ -179,22 +182,63 @@ _PROC_MAP = {
     "microsoft edge": "msedge.exe",
     "telegram": "Telegram.exe",
     "whatsapp": "WhatsApp.exe",
+    "word": "WINWORD.EXE",
+    "excel": "EXCEL.EXE",
+    "powerpoint": "POWERPNT.EXE",
+    "vscode": "Code.exe",
+    "visual studio code": "Code.exe",
+    "code": "Code.exe",
 }
 
 
+def _proceso_corre(exe: str) -> bool:
+    """True si hay un proceso con ese nombre de imagen."""
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {exe}", "/NH"],
+            capture_output=True,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return exe.lower() in (out.stdout or "").lower()
+    except Exception:
+        return False
+
+
 def cerrar_app(nombre: str) -> bool:
-    """Cierra la app por nombre. Devuelve True si se intentó."""
+    """Cierra la app por nombre. Devuelve True solo si se confirmó el cierre."""
     n = (nombre or "").strip().lower()
+    if not n:
+        return False
+    # 1. Mapeo conocido -> taskkill por imagen + verificación.
     exe = _PROC_MAP.get(n)
-    if exe:
-        subprocess.run(["taskkill", "/F", "/IM", exe], capture_output=True)
-        return True
-    # Intento por título de ventana.
-    subprocess.run(
-        ["taskkill", "/F", "/FI", f"WINDOWTITLE eq *{nombre}*"],
-        capture_output=True,
+    candidatos = [exe] if exe else []
+    if not candidatos:
+        # Intento razonable: nombre sin espacios + .exe
+        candidatos.append(n.replace(" ", "") + ".exe")
+    for e in candidatos:
+        if _proceso_corre(e):
+            subprocess.run(
+                ["taskkill", "/F", "/IM", e],
+                capture_output=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            # Confirmar que ya no corre.
+            if not _proceso_corre(e):
+                return True
+    # 2. Desconocida: buscar por título de ventana y cerrar solo esas.
+    #    Se obtienen los PIDs primero para no matar procesos ajenos.
+    ps = (
+        f'$p = Get-Process | Where-Object {{ $_.MainWindowTitle -like "*{nombre}*" }}; '
+        f'if ($p) {{ $p | Stop-Process -Force; Write-Output "closed" }} else {{ Write-Output "none" }}'
     )
-    return True
+    r = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps],
+        capture_output=True,
+        text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return "closed" in (r.stdout or "")
 
 
 def buscar_google(texto: str) -> None:
@@ -234,6 +278,33 @@ def es_comando_pc(texto: str) -> bool:
         "repite", "repetir", "maximiza", "minimiza",
     )
     return any(v in t.split() or t.startswith(v) for v in verbos)
+
+
+def hacer_cerrar(nombre: str, cola: queue.Queue, parar: threading.Event) -> None:
+    cerrar_app(nombre)
+    cola.put(("log", f"cerrado {nombre}"))
+    aviso_fin()
+    decir(f"Cerrado {nombre}")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+
+
+def hacer_buscar(q: str, cola: queue.Queue, parar: threading.Event) -> None:
+    buscar_google(q)
+    cola.put(("log", f"buscando {q}"))
+    aviso_fin()
+    decir(f"Buscando {q}")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+
+
+def hacer_chat(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
+    resp = chatear(instr)
+    cola.put(("log", resp[:200]))
+    decir(resp)
+    aviso_fin()
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
 
 
 def manejar_offline(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
@@ -339,30 +410,15 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                     low = instr.lower().strip()
                     if low.startswith(("cierra ", "cerrar ")):
                         nombre = instr.split(None, 1)[1].strip()
-                        cerrar_app(nombre)
-                        cola.put(("log", f"cerrado {nombre}"))
-                        aviso_fin()
-                        decir(f"Cerrado {nombre}")
-                        if not parar.is_set():
-                            cola.put(("estado", "en_espera"))
+                        hacer_cerrar(nombre, cola, parar)
                         continue
                     if low.startswith(("busca ", "buscar ")):
                         q = instr.split(None, 1)[1].strip()
                         q = q.replace("en google", "").replace("en Google", "").strip()
-                        buscar_google(q)
-                        cola.put(("log", f"buscando {q}"))
-                        aviso_fin()
-                        decir(f"Buscando {q}")
-                        if not parar.is_set():
-                            cola.put(("estado", "en_espera"))
+                        hacer_buscar(q, cola, parar)
                         continue
                     if (not es_comando_pc(instr)) and (not esta_offline()):
-                        resp = chatear(instr)
-                        cola.put(("log", resp[:200]))
-                        decir(resp)
-                        aviso_fin()
-                        if not parar.is_set():
-                            cola.put(("estado", "en_espera"))
+                        hacer_chat(instr, cola, parar)
                         continue
                     if esta_offline():
                         manejar_offline(instr, cola, parar)
