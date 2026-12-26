@@ -266,6 +266,110 @@ def test_chat_offline_skipped():
     assert (not jarvis_gui.es_comando_pc("hola como estas")) and (not jarvis_gui.esta_offline()) is True
 
 
+def test_parsear_bucle():
+    import jarvis_gui
+
+    assert jarvis_gui.parsear_bucle("repite 3 veces abre chrome") == (3, "abre chrome")
+    assert jarvis_gui.parsear_bucle("repite 2 abrir bloc") == (2, "abrir bloc")
+    assert jarvis_gui.parsear_bucle("bucle 4: click") == (4, "click")
+    assert jarvis_gui.parsear_bucle("hola") is None
+    assert jarvis_gui.parsear_bucle("repite 0 x") is None
+    assert jarvis_gui.parsear_bucle("repite 200 x") is None
+
+
+def test_macros_storage(tmp_path, monkeypatch):
+    import jarvis_gui
+
+    monkeypatch.setattr(jarvis_gui, "_macros_path", lambda: str(tmp_path / "macros.json"))
+    jarvis_gui.guardar_macro("trabajo", ["abre chrome", "abre telegram"])
+    assert jarvis_gui.cargar_macros()["trabajo"] == ["abre chrome", "abre telegram"]
+    assert "trabajo" in jarvis_gui.listar_macros()
+    assert jarvis_gui.borrar_macro("trabajo") is True
+    assert jarvis_gui.borrar_macro("trabajo") is False
+
+
+def test_ejecutar_macro_not_found():
+    import threading
+    import jarvis_gui
+
+    class _FakeCola:
+        def __init__(self):
+            self.items = []
+
+        def put(self, item):
+            self.items.append(item)
+
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.aviso_fin = lambda: None
+    jarvis_gui.decir = lambda *a, **k: None
+    import tempfile, os
+
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch_path = os.path.join(d, "m.json")
+        import types
+
+        # empty macros
+        with open(monkeypatch_path, "w") as f:
+            f.write("{}")
+        orig_path = jarvis_gui._macros_path
+        jarvis_gui._macros_path = lambda: monkeypatch_path
+        try:
+            assert jarvis_gui.ejecutar_macro("noexiste", cola, parar) is False
+        finally:
+            jarvis_gui._macros_path = orig_path
+
+
+def test_manejar_bucle():
+    import threading
+    import jarvis_gui
+
+    class _FakeCola:
+        def __init__(self):
+            self.items = []
+
+        def put(self, item):
+            self.items.append(item)
+
+    orig = jarvis_gui.despachar
+    jarvis_gui.despachar = lambda instr, cola, parar: cola.put(("log", f"ran {instr}"))
+    jarvis_gui.aviso_fin = lambda: None
+    jarvis_gui.decir = lambda *a, **k: None
+    cola = _FakeCola()
+    parar = threading.Event()
+    try:
+        jarvis_gui.manejar_bucle("repite 2 veces abre chrome", cola, parar)
+    finally:
+        jarvis_gui.despachar = orig
+    runs = [m for m in cola.items if m[0] == "log" and m[1].startswith("ran")]
+    assert len(runs) == 2
+
+
+def test_despachar_macro_guardar():
+    import threading
+    import tempfile, os
+    import jarvis_gui
+
+    class _FakeCola:
+        def __init__(self):
+            self.items = []
+
+        def put(self, item):
+            self.items.append(item)
+
+    with tempfile.TemporaryDirectory() as d:
+        mp = os.path.join(d, "m.json")
+        with open(mp, "w") as f:
+            f.write("{}")
+        jarvis_gui._macros_path = lambda: mp
+        jarvis_gui.aviso_fin = lambda: None
+        jarvis_gui.decir = lambda *a, **k: None
+        cola = _FakeCola()
+        parar = threading.Event()
+        jarvis_gui.despachar("guarda macro test: abre chrome; abre telegram", cola, parar)
+        assert "test" in jarvis_gui.cargar_macros()
+
+
 def test_abrir_offline_notepad():
     import subprocess, time
 

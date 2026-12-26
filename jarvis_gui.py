@@ -16,6 +16,8 @@ import random
 import subprocess
 import sys
 import json
+import os
+import re
 import threading
 import time
 import tkinter as tk
@@ -307,6 +309,173 @@ def hacer_chat(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
         cola.put(("estado", "en_espera"))
 
 
+def _macros_path() -> str:
+    return str(RAIZ / "macros.json")
+
+
+def cargar_macros() -> dict:
+    try:
+        with open(_macros_path(), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def guardar_macro(nombre: str, comandos: list) -> None:
+    macros = cargar_macros()
+    macros[nombre.strip().lower()] = comandos
+    with open(_macros_path(), "w", encoding="utf-8") as f:
+        json.dump(macros, f, ensure_ascii=False, indent=2)
+
+
+def borrar_macro(nombre: str) -> bool:
+    macros = cargar_macros()
+    key = nombre.strip().lower()
+    if key in macros:
+        del macros[key]
+        with open(_macros_path(), "w", encoding="utf-8") as f:
+            json.dump(macros, f, ensure_ascii=False, indent=2)
+        return True
+    return False
+
+
+def listar_macros() -> list:
+    return list(cargar_macros().keys())
+
+
+def ejecutar_macro(nombre: str, cola: queue.Queue, parar: threading.Event) -> bool:
+    macros = cargar_macros()
+    cmds = macros.get(nombre.strip().lower())
+    if not cmds:
+        cola.put(("log", f"macro no encontrada: {nombre}"))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return False
+    cola.put(("log", f"ejecutando macro {nombre} ({len(cmds)} pasos)"))
+    for c in cmds:
+        if parar.is_set():
+            break
+        despachar(c, cola, parar)
+    aviso_fin()
+    decir(f"Macro {nombre} terminada")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+    return True
+
+
+def parsear_bucle(texto: str):
+    """Devuelve (n, comando) o None."""
+    t = (texto or "").strip()
+    m = re.match(r"^(?:repite|repetir|bucle)\s+(\d+)\s*(?:veces|x)?\s*[: ]?\s*(.+)$", t, re.I)
+    if not m:
+        return None
+    try:
+        n = int(m.group(1))
+    except ValueError:
+        return None
+    if n < 1 or n > 100:
+        return None
+    cmd = m.group(2).strip()
+    if not cmd:
+        return None
+    return n, cmd
+
+
+def manejar_bucle(texto: str, cola: queue.Queue, parar: threading.Event) -> None:
+    parsed = parsear_bucle(texto)
+    if not parsed:
+        cola.put(("log", "bucle inválido (usa: repite N veces COMANDO)"))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    n, cmd = parsed
+    cola.put(("log", f"bucle: {n} veces -> {cmd}"))
+    for i in range(n):
+        if parar.is_set():
+            break
+        cola.put(("log", f"paso {i + 1}/{n}"))
+        despachar(cmd, cola, parar)
+    aviso_fin()
+    decir("Bucle terminado")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+
+
+def despachar(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
+    """Despacha una instrucción a la rama adecuada."""
+    low = instr.lower().strip()
+    if low.startswith(("cierra ", "cerrar ")):
+        nombre = instr.split(None, 1)[1].strip()
+        hacer_cerrar(nombre, cola, parar)
+        return
+    if low.startswith(("busca ", "buscar ")):
+        q = instr.split(None, 1)[1].strip()
+        q = q.replace("en google", "").replace("en Google", "").strip()
+        hacer_buscar(q, cola, parar)
+        return
+    if low.startswith(("guarda macro ", "guardar macro ")):
+        resto = low[len("guarda macro "):] if low.startswith("guarda macro ") else low[len("guardar macro "):]
+        # usar instr original para preservar mayúsculas en comandos
+        pref = "guarda macro " if low.startswith("guarda macro ") else "guardar macro "
+        resto = instr[len(pref):].strip()
+        if ":" in resto:
+            nombre, cmds = resto.split(":", 1)
+        else:
+            parts = resto.split(None, 1)
+            nombre = parts[0]
+            cmds = parts[1] if len(parts) > 1 else ""
+        comandos = [c.strip() for c in re.split(r"[;,]", cmds) if c.strip()]
+        guardar_macro(nombre, comandos)
+        cola.put(("log", f"macro guardada: {nombre.strip()} ({len(comandos)} pasos)"))
+        aviso_fin()
+        decir(f"Macro {nombre.strip()} guardada")
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    if low.startswith(("borra macro ", "borrar macro ", "elimina macro ", "eliminar macro ")):
+        pref = None
+        for p in ("borra macro ", "borrar macro ", "elimina macro ", "eliminar macro "):
+            if low.startswith(p):
+                pref = p
+                break
+        nombre = instr[len(pref):].strip()
+        ok = borrar_macro(nombre)
+        cola.put(("log", f"macro {'borrada' if ok else 'no encontrada'}: {nombre}"))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    if low.startswith(("ejecuta macro ", "ejecutar macro ")):
+        pref = "ejecuta macro " if low.startswith("ejecuta macro ") else "ejecutar macro "
+        nombre = instr[len(pref):].strip()
+        ejecutar_macro(nombre, cola, parar)
+        return
+    if low in ("lista macros", "mis macros", "macros"):
+        ms = listar_macros()
+        msg = "macros: " + (", ".join(ms) if ms else "(ninguna)")
+        cola.put(("log", msg))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    if parsear_bucle(instr):
+        manejar_bucle(instr, cola, parar)
+        return
+    if (not es_comando_pc(instr)) and (not esta_offline()):
+        hacer_chat(instr, cola, parar)
+        return
+    if esta_offline():
+        manejar_offline(instr, cola, parar)
+        return
+    ejecutar_gui(instr, cola, parar)
+    aviso_fin()
+    decir("Terminado")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+
+
 def manejar_offline(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
     """Rama offline: abre apps instantáneas con display capturado; rechaza el resto."""
     intent = instant_intent(instr)
@@ -407,27 +576,7 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         cola.put(("estado", "en_espera"))
                         continue
                     decir(f"Entendido: {instr}")
-                    low = instr.lower().strip()
-                    if low.startswith(("cierra ", "cerrar ")):
-                        nombre = instr.split(None, 1)[1].strip()
-                        hacer_cerrar(nombre, cola, parar)
-                        continue
-                    if low.startswith(("busca ", "buscar ")):
-                        q = instr.split(None, 1)[1].strip()
-                        q = q.replace("en google", "").replace("en Google", "").strip()
-                        hacer_buscar(q, cola, parar)
-                        continue
-                    if (not es_comando_pc(instr)) and (not esta_offline()):
-                        hacer_chat(instr, cola, parar)
-                        continue
-                    if esta_offline():
-                        manejar_offline(instr, cola, parar)
-                        continue
-                    ejecutar_gui(instr, cola, parar)
-                    aviso_fin()
-                    decir("Terminado")
-                    if not parar.is_set():
-                        cola.put(("estado", "en_espera"))
+                    despachar(instr, cola, parar)
     except Exception as exc:
         if not parar.is_set():
             cola.put(("error", str(exc)))
