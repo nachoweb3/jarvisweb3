@@ -123,6 +123,11 @@ def ejecutar_gui(instruccion: str, cola: queue.Queue, parar: threading.Event) ->
             _freefall["proc"] = None
     if not parar.is_set():
         cola.put(("log", f"Freefall terminó (código {codigo}) en {time.monotonic() - t0:.0f} s"))
+    try:
+        with open(RAIZ / "historial.txt", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {instruccion} | codigo={codigo}\n")
+    except Exception:
+        pass
     return codigo
 
 
@@ -716,6 +721,29 @@ def main() -> int:
             return 0
     except Exception:
         pass
+    # Comprobación del entorno antes de arrancar.
+    try:
+        import doctor
+
+        res = doctor.comprobar()
+        if not doctor.todo_ok(res):
+            try:
+                r = tk.Tk()
+                r.withdraw()
+                from tkinter import messagebox
+
+                messagebox.showwarning(
+                    "Jarvis - entorno",
+                    "Faltan cosas para que Jarvis funcione bien:\n\n"
+                    + doctor.resumen(res)
+                    + "\n\nJarvis se abrirá igualmente.",
+                )
+                r.destroy()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
     try:
         app = JarvisGUI()
     except Exception as exc:

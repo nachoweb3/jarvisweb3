@@ -115,6 +115,31 @@ _ALIAS: dict[str, tuple[str, str]] = {
     "this pc": ("exe", "explorer.exe"),
     "vscode": ("lnk", "visual studio code"),
     "vs code": ("lnk", "visual studio code"),
+    # Navegadores
+    "chrome": ("lnk", "google chrome"),
+    "google chrome": ("lnk", "google chrome"),
+    "edge": ("lnk", "microsoft edge"),
+    "microsoft edge": ("lnk", "microsoft edge"),
+    "firefox": ("lnk", "mozilla firefox"),
+    "navegador": ("lnk", "microsoft edge"),
+    # Office
+    "word": ("lnk", "microsoft word"),
+    "excel": ("lnk", "microsoft excel"),
+    "powerpoint": ("lnk", "microsoft powerpoint"),
+    "outlook": ("lnk", "microsoft outlook"),
+    "onenote": ("lnk", "microsoft onenote"),
+    "teams": ("lnk", "microsoft teams"),
+    # Comunicación
+    "discord": ("lnk", "discord"),
+    "slack": ("lnk", "slack"),
+    "zoom": ("lnk", "zoom"),
+    "skype": ("lnk", "skype"),
+    # Utilidades
+    "notepad++": ("lnk", "notepad++"),
+    "obs": ("lnk", "obs studio"),
+    "vlc": ("lnk", "vlc media player"),
+    "spotify": ("lnk", "spotify"),
+    "steam": ("lnk", "steam"),
 }
 
 # Webs conocidas -> URL. Se usan cuando la app no está instalada, o siempre si

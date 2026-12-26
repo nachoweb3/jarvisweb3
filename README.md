@@ -254,6 +254,14 @@ jarvisweb3/
     └── ...
 ```
 
+## Herramientas incluidas
+
+- `instalar.cmd`: instala todo (venv, dependencias, modelo de voz).
+- `configurar.py`: editor visual de `config.toml`.
+- `doctor.py`: comprueba el entorno (Python, Freefall, config, modelo, Ollama, micrófono).
+- `build_exe.cmd`: genera `dist/Jarvis.exe` con PyInstaller.
+- `monitor_activo.py`: detecta el monitor de la ventana activa.
+
 ## Solución de problemas
 
 - **«The speech model whisper:small is not downloaded»**: ejecuta
