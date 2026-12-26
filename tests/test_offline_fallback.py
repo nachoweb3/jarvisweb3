@@ -52,6 +52,56 @@ def test_esta_offline_reflects_service():
     assert jarvis_gui.esta_offline() is True
 
 
+class _FakeCola:
+    def __init__(self):
+        self.items = []
+
+    def put(self, item):
+        self.items.append(item)
+
+
+def test_manejar_offline_rejects_non_instant():
+    import threading
+    import jarvis_gui
+
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.manejar_offline("haz algo rarito que no es comando", cola, parar)
+    logs = [m for m in cola.items if m[0] == "log"]
+    assert any("solo comandos rápidos" in m[1] for m in logs)
+    assert ("estado", "en_espera") in cola.items
+
+
+def test_manejar_offline_open_uses_captured_display():
+    import threading
+    import jarvis_gui
+
+    sentinel_display = object()
+    jarvis_gui.display_activo = lambda: sentinel_display
+    captured = {}
+
+    class Opened:
+        name = "bloc de notas"
+
+    def fake_abrir(nombre, display=None):
+        captured["nombre"] = nombre
+        captured["display"] = display
+        return Opened()
+
+    jarvis_gui.abrir_offline = fake_abrir
+    jarvis_gui.ejecutar_gui = lambda *a, **k: None
+    jarvis_gui.decir = lambda *a, **k: None
+    jarvis_gui.aviso_fin = lambda: None
+
+    cola = _FakeCola()
+    parar = threading.Event()
+    jarvis_gui.manejar_offline("abre el bloc de notas", cola, parar)
+    assert captured["display"] is sentinel_display
+    logs = [m for m in cola.items if m[0] == "log"]
+    assert any("abierto" in m[1] and "offline" in m[1] for m in logs)
+    assert ("estado", "en_espera") in cola.items
+
+
 def test_abrir_offline_notepad():
     import subprocess, time
 

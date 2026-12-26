@@ -159,6 +159,34 @@ def ejecutar_gui(instruccion: str, cola: queue.Queue, parar: threading.Event) ->
     return codigo
 
 
+def manejar_offline(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
+    """Rama offline: abre apps instantáneas con display capturado; rechaza el resto."""
+    intent = instant_intent(instr)
+    if intent is None:
+        cola.put(("log", "modo offline: solo comandos rápidos"))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    if intent.kind == "open":
+        try:
+            display = display_activo()
+            opened = abrir_offline(intent.text, display=display)
+            cola.put(("log", f"abierto {opened.name} (offline)"))
+        except Exception as exc:
+            cola.put(("log", f"no se pudo abrir: {exc}"))
+        aviso_fin()
+        if not parar.is_set():
+            cola.put(("estado", "en_espera"))
+        return
+    # Otros comandos instantáneos: Freefall los ejecuta sin modelo.
+    ejecutar_gui(instr, cola, parar)
+    aviso_fin()
+    decir("Terminado")
+    if not parar.is_set():
+        cola.put(("estado", "en_espera"))
+
+
 def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
     entrada = None
     try:
@@ -232,30 +260,7 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         continue
                     decir(f"Entendido: {instr}")
                     if esta_offline():
-                        intent = instant_intent(instr)
-                        if intent is None:
-                            cola.put(("log", "modo offline: solo comandos rápidos"))
-                            aviso_fin()
-                            if not parar.is_set():
-                                cola.put(("estado", "en_espera"))
-                            continue
-                        if intent.kind == "open":
-                            try:
-                                display = display_activo()
-                                opened = abrir_offline(intent.text, display=display)
-                                cola.put(("log", f"abierto {opened.name} (offline)"))
-                            except Exception as exc:
-                                cola.put(("log", f"no se pudo abrir: {exc}"))
-                            aviso_fin()
-                            if not parar.is_set():
-                                cola.put(("estado", "en_espera"))
-                            continue
-                        # Otros comandos instantáneos: Freefall los ejecuta sin modelo.
-                        ejecutar_gui(instr, cola, parar)
-                        aviso_fin()
-                        decir("Terminado")
-                        if not parar.is_set():
-                            cola.put(("estado", "en_espera"))
+                        manejar_offline(instr, cola, parar)
                         continue
                     ejecutar_gui(instr, cola, parar)
                     aviso_fin()
