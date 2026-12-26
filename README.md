@@ -1,33 +1,111 @@
 # jarvisweb3 — Jarvis: control por voz y visual del PC
 
-Asistente de voz con interfaz futurista (J.A.R.V.I.S.) que controla tu PC en
-Windows. Se activa con la palabra clave **«Actívate Jarvis»** y ejecuta tus
-órdenes con [Freefall](https://github.com/walidboulanouar/freefall) sobre un
-modelo local de [Ollama](https://ollama.com). Todo corre en tu máquina: el
-reconocimiento de voz (Whisper) y el modelo de lenguaje son locales.
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=for-the-badge&logo=windows" alt="Windows">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/voice-Whisper%20local-00d4ff?style=for-the-badge" alt="Whisper">
+  <img src="https://img.shields.io/badge/AI-Ollama%20local-ffb020?style=for-the-badge" alt="Ollama">
+  <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT">
+  <img src="https://img.shields.io/github/stars/nachoweb3/jarvisweb3?style=for-the-badge" alt="Stars">
+</p>
 
-## Qué hace
+<p align="center">
+  <b>Di «Actívate Jarvis» y tu PC obedece.</b><br>
+  Asistente de voz con interfaz futurista que controla Windows por voz y visión,<br>
+  con reconocimiento de voz y modelo de IA 100% locales.
+</p>
 
-- **Interfaz futurista** (`jarvis_gui.py`): ventana sin marco con un «cerebro»
-  animado, ojos que siguen el cursor y un ecualizador de voz. Mientras está
-  abierta, escucha siempre.
-- **Activador por voz**: di «Actívate Jarvis» y tu orden. Si la orden va en la
-  misma frase, se ejecuta ya; si no, Jarvis escucha la siguiente frase.
-- **Apertura rápida de apps**: «abre el bloc de notas», «abre telegram»,
+---
+
+## Índice
+
+- [Qué es](#qué-es)
+- [Demo visual](#demo-visual)
+- [Características](#características)
+- [Arquitectura](#arquitectura)
+- [Requisitos](#requisitos)
+- [Instalación](#instalación)
+- [Uso](#uso)
+- [Configuración](#configuración)
+- [Multi-monitor](#multi-monitor)
+- [Pruebas](#pruebas)
+- [Estructura](#estructura-del-proyecto)
+- [Solución de problemas](#solución-de-problemas)
+- [Créditos y licencia](#créditos-y-licencia)
+
+---
+
+## Qué es
+
+**jarvisweb3** es un asistente de voz con una interfaz futurista (J.A.R.V.I.S.)
+que controla tu PC en Windows. Se activa con la palabra clave
+**«Actívate Jarvis»** y ejecuta tus órdenes con
+[Freefall](https://github.com/walidboulanouar/freefall) sobre un modelo local de
+[Ollama](https://ollama.com). Todo corre en tu máquina: el reconocimiento de
+voz (Whisper) y el modelo de lenguaje son locales. Nada se envía a la nube.
+
+## Demo visual
+
+> _Capturas de la interfaz futurista. (Añade tus screenshots en `assets/` y
+> enlázalas aquí.)_
+
+```
+┌──────────────────────────────────────────────┐
+│  J.A.R.V.I.S.   ASISTENTE LOCAL · OLLAMA     │
+│                                              │
+│            ╭──────╮  ╭──────╮                │
+│            │  ◉   │  │  ◉   │   ← ojos       │
+│            ╰──────╯  ╰──────╯                │
+│         ╭──────────────────────╮             │
+│         │   cerebro animado    │             │
+│         │  red neuronal viva   │             │
+│         ╰──────────────────────╯             │
+│   ▁▂▃▅▇█▇▅▃▂▁  ecualizador de voz            │
+│   EN ESPERA · Di «Actívate Jarvis»           │
+└──────────────────────────────────────────────┘
+```
+
+## Características
+
+- 🧠 **Interfaz futurista** (`jarvis_gui.py`): ventana sin marco con un
+  «cerebro» animado, ojos que siguen el cursor, red neuronal con pulsos y un
+  ecualizador de voz en tiempo real.
+- 🎙️ **Activador por voz**: di «Actívate Jarvis» y tu orden. Si la orden va en
+  la misma frase, se ejecuta ya; si no, Jarvis escucha la siguiente frase.
+- ⚡ **Apertura rápida de apps**: «abre el bloc de notas», «abre telegram»,
   «abre la calculadora» se resuelven al instante, sin llamar al modelo.
-- **Voz en español** con reconocimiento local (Whisper `small`), sin enviar
-  audio a la nube.
-- **Multi-monitor**: detecta el monitor de la ventana activa y centra la app
-  abierta en ese monitor.
-- **Aviso sonoro** al empezar y al terminar cada orden.
+- 🇪🇸 **Voz en español** con reconocimiento local (Whisper `small`), sin
+  enviar audio a la nube.
+- 🖥️ **Multi-monitor**: detecta el monitor de la ventana activa y centra la
+  app abierta en ese monitor.
+- 🔔 **Aviso sonoro** al empezar y al terminar cada orden.
+- 🛑 **No cierra apps** que ya estén abiertas; solo abre y actúa.
+- 🛡️ **Parada de emergencia**: pulsa `Esc` dos veces seguidas para detener
+  todo.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    A[🎙️ Micrófono] --> B[jarvis_escucha.py<br/>palabra clave]
+    B -->|orden| C[jarvis_gui.py<br/>interfaz futurista]
+    C --> D[Freefall CLI<br/>modo live]
+    D --> E{¿apertura rápida?}
+    E -->|sí| F[apps_win.py<br/>abre al instante]
+    E -->|no| G[Ollama local<br/>modelo de IA]
+    G --> H[Ejecutor<br/>ratón y teclado]
+    H --> I[🖥️ Tu PC]
+    I -->|frames| G
+    J[monitor_activo.py] --> D
+```
 
 ## Requisitos
 
 - Windows 10 u 11.
 - Python 3.11 o superior (se recomienda 3.12 o 3.13).
 - [Ollama](https://ollama.com) corriendo en local con un modelo descargado.
-- Micrófono (se prefiere un RØDE; si no hay, usa el micrófono predeterminado
-  de Windows).
+- Micrófono (se prefiere un RØDE; si no hay, usa el predeterminado de
+  Windows).
 - `ffmpeg` opcional (solo si grabas WAV de prueba).
 
 ## Instalación
@@ -60,8 +138,8 @@ reconocimiento de voz (Whisper) y el modelo de lenguaje son locales.
    ollama serve
    ```
 
-   (Ollama debe escuchar en `http://127.0.0.1:11435` si usas ese modelo; ajusta
-   la URL en la configuración.)
+   (Ollama debe escuchar en `http://127.0.0.1:11435` si usas ese modelo;
+   ajusta la URL en la configuración.)
 
 5. Configura Freefall. Edita (o crea) el archivo
    `%USERPROFILE%\.config\freefall\config.toml`:
@@ -76,8 +154,7 @@ reconocimiento de voz (Whisper) y el modelo de lenguaje son locales.
    ollama = "http://127.0.0.1:11435/v1"
    ```
 
-6. (Opcional) Coloca tu icono `jarvis.ico` en la raíz del proyecto (ya
-   incluido).
+6. (Opcional) El icono `jarvis.ico` ya está incluido en la raíz.
 
 ## Uso
 
@@ -150,11 +227,6 @@ cd freefall
 el monitor donde está el cursor. En la interfaz GUI, las apps abiertas se
 centran en el monitor capturado.
 
-## Cierre de aplicaciones
-
-Jarvis no cierra apps que ya estén abiertas. Solo abre y actúa sobre ellas.
-Para detener una ejecución en curso, pulsa `Esc` dos veces seguidas.
-
 ## Pruebas
 
 Las pruebas de Freefall se ejecutan con pytest:
@@ -201,12 +273,10 @@ jarvisweb3/
 - **Una app no se abre**: revisa que esté instalada. Las apps de la Microsoft
   Store se abren por su AUMID.
 
-## Créditos
+## Créditos y licencia
 
 Basado en [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
 Adaptado para Windows con voz en español, activador «Actívate Jarvis»,
 interfaz futurista y apertura rápida de aplicaciones.
 
-## Licencia
-
-MIT. Ver [LICENSE](LICENSE).
+Licencia MIT. Ver [LICENSE](LICENSE).
