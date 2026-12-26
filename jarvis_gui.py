@@ -80,6 +80,14 @@ def mezcla_rgb(a: tuple, b: tuple, t: float) -> tuple[float, float, float]:
 # --------------------------------------------------------------------------
 
 
+def esta_offline() -> bool:
+    """Re-verifica Ollama en tiempo de ejecución (no cacheado)."""
+    try:
+        return not ollama_disponible()
+    except Exception:
+        return True
+
+
 def instant_intent(texto: str):
     """Intent instantáneo de Freefall para `texto`, o None si no es instantáneo."""
     try:
@@ -166,7 +174,7 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
         stt = cargar_stt(cfg)
         if missing_key(stt):
             raise RuntimeError("el reconocimiento de voz configurado necesita una clave")
-        offline = not ollama_disponible()
+        offline = esta_offline()
         if offline:
             cola.put(("log", "modo offline: Ollama no responde"))
         cola.put(("estado", "cargando"))
@@ -223,7 +231,7 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         cola.put(("estado", "en_espera"))
                         continue
                     decir(f"Entendido: {instr}")
-                    if not ollama_disponible():
+                    if esta_offline():
                         intent = instant_intent(instr)
                         if intent is None:
                             cola.put(("log", "modo offline: solo comandos rápidos"))

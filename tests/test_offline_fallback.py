@@ -43,6 +43,15 @@ def test_display_activo():
     assert d.width_pt > 0 and d.height_pt > 0
 
 
+def test_esta_offline_reflects_service():
+    import jarvis_gui
+
+    jarvis_gui.ollama_disponible = lambda: True
+    assert jarvis_gui.esta_offline() is False
+    jarvis_gui.ollama_disponible = lambda: False
+    assert jarvis_gui.esta_offline() is True
+
+
 def test_abrir_offline_notepad():
     import subprocess, time
 
