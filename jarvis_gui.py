@@ -15,9 +15,13 @@ import queue
 import random
 import subprocess
 import sys
+import json
 import threading
 import time
 import tkinter as tk
+import urllib.parse
+import urllib.request
+import webbrowser
 from collections import deque
 from pathlib import Path
 
@@ -159,6 +163,79 @@ def ejecutar_gui(instruccion: str, cola: queue.Queue, parar: threading.Event) ->
     return codigo
 
 
+_PROC_MAP = {
+    "bloc de notas": "notepad.exe",
+    "notepad": "notepad.exe",
+    "calculadora": "CalculatorApp.exe",
+    "calc": "CalculatorApp.exe",
+    "paint": "mspaint.exe",
+    "pintura": "mspaint.exe",
+    "explorador": "explorer.exe",
+    "explorer": "explorer.exe",
+    "chrome": "chrome.exe",
+    "google chrome": "chrome.exe",
+    "firefox": "firefox.exe",
+    "edge": "msedge.exe",
+    "microsoft edge": "msedge.exe",
+    "telegram": "Telegram.exe",
+    "whatsapp": "WhatsApp.exe",
+}
+
+
+def cerrar_app(nombre: str) -> bool:
+    """Cierra la app por nombre. Devuelve True si se intentó."""
+    n = (nombre or "").strip().lower()
+    exe = _PROC_MAP.get(n)
+    if exe:
+        subprocess.run(["taskkill", "/F", "/IM", exe], capture_output=True)
+        return True
+    # Intento por título de ventana.
+    subprocess.run(
+        ["taskkill", "/F", "/FI", f"WINDOWTITLE eq *{nombre}*"],
+        capture_output=True,
+    )
+    return True
+
+
+def buscar_google(texto: str) -> None:
+    q = urllib.parse.quote_plus(texto or "")
+    webbrowser.open(f"https://www.google.com/search?q={q}")
+
+
+def chatear(texto: str) -> str:
+    """Conversación normal con el modelo local. Devuelve la respuesta."""
+    try:
+        from freefall.config import load_config
+
+        cfg = load_config()
+        base_urls = getattr(cfg, "base_urls", {}) or {}
+        base = base_urls.get("ollama", "http://127.0.0.1:11434/v1").rstrip("/")
+        url = base + "/chat/completions"
+        payload = {
+            "model": getattr(cfg, "provider", "").split(":", 1)[-1] or "llama3.2",
+            "messages": [{"role": "user", "content": texto}],
+            "stream": False,
+        }
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        return (out.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+    except Exception as exc:
+        return f"No pude responder: {exc}"
+
+
+def es_comando_pc(texto: str) -> bool:
+    t = (texto or "").lower()
+    verbos = (
+        "abre", "abrir", "lanza", "lanzar", "inicia", "iniciar", "arranca", "arrancar",
+        "ejecuta", "ejecutar", "cierra", "cerrar", "mata", "matar", "busca", "buscar",
+        "escribe", "escribir", "click", "clic", "scroll", "pulsa", "presiona", "type",
+        "repite", "repetir", "maximiza", "minimiza",
+    )
+    return any(v in t.split() or t.startswith(v) for v in verbos)
+
+
 def manejar_offline(instr: str, cola: queue.Queue, parar: threading.Event) -> None:
     """Rama offline: abre apps instantáneas con display capturado; rechaza el resto."""
     intent = instant_intent(instr)
@@ -259,6 +336,34 @@ def trabajador(cola: queue.Queue, parar: threading.Event) -> None:
                         cola.put(("estado", "en_espera"))
                         continue
                     decir(f"Entendido: {instr}")
+                    low = instr.lower().strip()
+                    if low.startswith(("cierra ", "cerrar ")):
+                        nombre = instr.split(None, 1)[1].strip()
+                        cerrar_app(nombre)
+                        cola.put(("log", f"cerrado {nombre}"))
+                        aviso_fin()
+                        decir(f"Cerrado {nombre}")
+                        if not parar.is_set():
+                            cola.put(("estado", "en_espera"))
+                        continue
+                    if low.startswith(("busca ", "buscar ")):
+                        q = instr.split(None, 1)[1].strip()
+                        q = q.replace("en google", "").replace("en Google", "").strip()
+                        buscar_google(q)
+                        cola.put(("log", f"buscando {q}"))
+                        aviso_fin()
+                        decir(f"Buscando {q}")
+                        if not parar.is_set():
+                            cola.put(("estado", "en_espera"))
+                        continue
+                    if (not es_comando_pc(instr)) and (not esta_offline()):
+                        resp = chatear(instr)
+                        cola.put(("log", resp[:200]))
+                        decir(resp)
+                        aviso_fin()
+                        if not parar.is_set():
+                            cola.put(("estado", "en_espera"))
+                        continue
                     if esta_offline():
                         manejar_offline(instr, cola, parar)
                         continue
