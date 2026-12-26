@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/jarvis-banner.jpg" alt="Banner de Jarvis" width="100%">
+</p>
+
 # jarvisweb3 — Jarvis: control por voz y visual del PC
 
 <p align="center">
